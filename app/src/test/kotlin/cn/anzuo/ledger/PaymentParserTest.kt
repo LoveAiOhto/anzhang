@@ -61,6 +61,60 @@ class PaymentParserTest {
     }
 
     @Test
+    fun recordsWeChatPaidNotificationWithMessageCount() {
+        val body = "[2条]微信支付：已支付¥6.13"
+        for (title in listOf("微信支付", "微信 (2条新消息)")) {
+            val result = PaymentParser.parse(WECHAT, title, body)
+            assertEquals(MATCHED_WITHOUT_MERCHANT, result.status)
+            assertEquals(613L, result.payment!!.amountCents)
+        }
+        val result = PaymentParser.parse(WECHAT, "微信支付", "已支付¥6.13")
+        assertEquals(613L, result.payment!!.amountCents)
+    }
+
+    @Test
+    fun recordsCompletedWeChatAutomaticDebits() {
+        val messages = listOf(
+            "微信支付" to "扣款成功¥6.13",
+            "微信 (5条新消息)" to "[5条]微信支付：已扣款￥6.13",
+            "微信支付" to "已自动扣费 6.13 元",
+            "微信支付" to "您已成功自动扣款¥6.13\n下次将自动扣费",
+            "微信支付自动扣费成功" to "扣费金额：￥6.13",
+            "扣款成功" to "¥6.13",
+        )
+        for ((title, body) in messages) {
+            val result = PaymentParser.parse(WECHAT, title, body)
+            assertEquals(body, MATCHED_WITHOUT_MERCHANT, result.status)
+            assertEquals(613L, checkNotNull(result.payment).amountCents)
+        }
+    }
+
+    @Test
+    fun readsWeChatDebitFields() {
+        val title = "微信支付自动扣费通知"
+        val receipt = PaymentParser.receiptLines(WECHAT, title, arrayOf(
+            "已扣款", "商户名称：会员服务", "扣费金额：¥19.90", "扣费时间：12:05",
+            "微信支付单号：20261215001234",
+        ))
+        val payment = checkNotNull(PaymentParser.parse(WECHAT, title, receipt).payment)
+        assertEquals(1990L, payment.amountCents)
+        assertEquals("会员服务", payment.merchant)
+        assertEquals("20261215001234", payment.orderNumber)
+    }
+
+    @Test
+    fun ignoresUncompletedWeChatAutomaticDebits() {
+        val title = "微信支付自动扣费通知"
+        for (body in listOf("即将自动扣款¥6.13", "自动扣费失败¥6.13", "已扣款¥6.13\n退款成功")) {
+            assertEquals(body, EXCLUDED, PaymentParser.parse(WECHAT, title, body).status)
+        }
+        for (body in listOf("已签约自动扣费\n扣费金额：¥6.13", "是否已扣款¥6.13")) {
+            assertEquals(body, UNCONFIRMED, PaymentParser.parse(WECHAT, title, body).status)
+        }
+        assertEquals(UNRELATED, PaymentParser.parse(WECHAT, "同事", "已扣款¥6.13").status)
+    }
+
+    @Test
     fun readsNotificationReceiptLines() {
         val receipt = PaymentParser.receiptLines(WECHAT, "微信支付凭证", arrayOf(
             "支付成功", "付款对象：地铁", "支付金额：￥3.00", "微信支付单号：20261210001234",
@@ -163,7 +217,11 @@ class PaymentParserTest {
     fun rejectsChatAndPaymentRequests() {
         assertEquals(UNRELATED, PaymentParser.parse(WECHAT, "同事", "你向早餐店支付了￥8.00元").status)
         assertEquals(UNRELATED, PaymentParser.parse(WECHAT, "微信", "你向早餐店支付了￥8.00元").status)
+        assertEquals(UNRELATED, PaymentParser.parse(WECHAT, "同事", "[2条]微信支付：已支付¥6.13").status)
         assertEquals(UNCONFIRMED, PaymentParser.parse(WECHAT, "微信支付", "请您向早餐店付款8元").status)
+        assertEquals(UNCONFIRMED, PaymentParser.parse(WECHAT, "微信", "[2条]微信支付：是否已支付¥6.13").status)
+        assertEquals(EXCLUDED, PaymentParser.parse(WECHAT, "微信", "[2条]微信支付：待支付¥6.13").status)
+        assertEquals(EXCLUDED, PaymentParser.parse(WECHAT, "微信支付", "[2条]微信支付：已支付¥6.13\n退款成功").status)
         assertEquals("", PaymentParser.receiptLines(WECHAT, "微信",
                 arrayOf("陌生人：付款成功", "另一条未读消息")))
     }

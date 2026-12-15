@@ -14,26 +14,35 @@ internal object PaymentParser {
     private const val CURRENCY = "(?:¥|人民币|CNY)"
     private const val SHOP_LABEL = "商户(?:全称|简称|名称|名)?|商家(?:名称)?|收款(?:商户|商家|方)|交易(?:对方|门店)" +
             "|(?:支付|付款|消费)对象|消费商户|付款给|门店(?:名称)?"
-    private const val CONFIRMED = "(?:(?:支付|付款|消费|交易|扣款)(?:成功|完成)|已成功(?:支付|付款))"
+    private const val DEBIT = "(?:自动)?扣[款费]"
+    private const val DEBIT_BOUNDARY = "(?=$|[\\s:!,。¥0-9]|人民币|CNY)"
+    private const val DEBIT_DONE = "(?:你|您)?已(?:成功)?" + DEBIT
+    private const val CONFIRMED = "(?:(?:支付|付款|消费|交易|" + DEBIT + ")(?:成功|完成)|已成功(?:支付|付款)" +
+            "|(?m:^[ \\t]*(?:微信支付[ \\t]*:?[ \\t]*)?" + DEBIT_DONE + DEBIT_BOUNDARY + "))"
     private const val PAID_LABEL = "实付(?:款)?金额|实付|实际支付|实际付款"
-    private const val AMOUNT_LABEL = "(?:支付|付款|消费|支出|交易|扣款)金额|金额"
-    private const val DETAIL_LABEL = "支付时间|付款时间|交易时间|支付方式|付款方式|优惠" +
+    private const val AMOUNT_LABEL = "(?:支付|付款|消费|支出|交易|" + DEBIT + ")金额|金额"
+    private const val DETAIL_LABEL = "(?:支付|付款|交易|" + DEBIT + ")时间|支付方式|付款方式|优惠" +
             "|订单号|(?:微信支付|支付|交易)单号|(?:支付宝)?交易号"
     private const val FIELD_LABEL = PAID_LABEL + "|" + AMOUNT_LABEL + "|" + SHOP_LABEL + "|" + DETAIL_LABEL
     private val OUTGOING = Pattern.compile(CONFIRMED + "|支付凭证|付款凭证" +
             "|(?:你|您)(?:已)?(?:支付|付款|消费)了")
     private val EXCLUDED = Pattern.compile("(?:退款|退回)(?:已)?(?:成功|到账|通知|提醒|失败|处理中|凭证)" +
             "|(?:已|正在|申请|部分|全额)(?:退款|退回)|(?m:^[ \\t]*(?:退款|退回)(?:金额)?(?=[ \\t:¥]|$))" +
-            "|(?:支付|付款|交易|扣款)(?:失败|取消|关闭)" +
+            "|(?:支付|付款|交易|" + DEBIT + ")(?:失败|取消|关闭)|(?:未|待)" + DEBIT +
+            "|(?m:^[ \\t]*(?:即)?将" + DEBIT + ")" +
             "|未(?:支付|付款)|待(?:支付|付款)|请(?:支付|付款)|付款请求|收款成功|收款到账|到账通知" +
             "|收到.{0,16}(?:付款|转账|红包)|验证码|还款成功|充值成功")
     private val PAYMENT_TITLE = Pattern.compile(
         "^(?:支付|付款)(?:成功|完成|凭证)(?:通知|提醒)?(?:$|[\\s:!,。])")
     private val WECHAT_TITLE = Pattern.compile(
         "^微信支付(?:凭证|通知|提醒|成功|完成|账单)?(?:$|[\\s:!,。(·-])")
+    private val WECHAT_DEBIT_TITLE = Pattern.compile(
+        "^(?:微信支付[ \\t]*:?[ \\t]*)?(?:" + DEBIT_DONE + "|" + DEBIT +
+            "(?:成功|完成|通知|提醒))(?:通知|提醒)?" + DEBIT_BOUNDARY)
     private val WECHAT_OVERVIEW = Pattern.compile(
         "(?:微信(?:通知)?|WeChat)?(?:\\s*\\([0-9]+条新消息\\))?", Pattern.CASE_INSENSITIVE)
-    private val WECHAT_SENDER = Pattern.compile("^(?:微信支付[ \\t]*:|\\[微信支付\\]|【微信支付】)")
+    private val WECHAT_SENDER = Pattern.compile(
+        "^(?:\\[[0-9]+条\\][ \\t]*)?(?:微信支付[ \\t]*:|\\[微信支付\\]|【微信支付】)")
     private val WECHAT_RECEIPT_HEADING = Pattern.compile(
         "^(?:(?:微信支付(?:[ \\t]*:|\\R)|\\[微信支付\\]|【微信支付】)\\s*)?微信支付凭证(?=$|[\\s:!,。¥])")
     private val WECHAT_RECEIPT_DETAIL = Pattern.compile(
@@ -49,8 +58,9 @@ internal object PaymentParser {
             CURRENCY + "?[ \\t]*" + NUMBER + "(?=[ \\t]*(?:元|[。!,;]|$))")
     private val DISPLAYED_AMOUNT = Pattern.compile(
         "(?m)^[ \\t]*" + CURRENCY + "[ \\t]*" + NUMBER + "[ \\t]*(?:元)?[ \\t]*$")
-    private val WECHAT_AMOUNT_ONLY = Pattern.compile(
-        CURRENCY + "?[ \\t]*" + NUMBER + "[ \\t]*(?:元)?")
+    private val WECHAT_SHORT_PAYMENT = Pattern.compile(
+        "(?:(?:你|您)?已(?:支付|付款)[ \\t]*:?[ \\t]*)?" +
+            CURRENCY + "?[ \\t]*" + NUMBER + "[ \\t]*(?:元)?")
     private const val FIELD_END = "(?=\\R|[;；。]|[\\s,]+(?:" + FIELD_LABEL + ")\\s*:|$)"
     private val LABELED_SHOP = Pattern.compile(
         "(?:^|[\\s,:;；。!])(?:" + SHOP_LABEL + ")[ \\t]*[: ][ \\t]*([^\\r\\n]{1,120}?)" + FIELD_END)
@@ -116,14 +126,15 @@ internal object PaymentParser {
         ) return Result(Status.UNRELATED)
 
         val receipt = receiptInBody || (source == WECHAT && WECHAT_RECEIPT_HEADING.matcher(title).find())
-        val message = title + "\n" + body
+        val paymentBody = if (hasPaymentSender) WECHAT_SENDER.matcher(body).replaceFirst("").trim() else body
+        val message = title + "\n" + paymentBody
         if (EXCLUDED.matcher(message).find()) return Result(Status.EXCLUDED)
 
         val sentence = SENTENCE.matcher(message)
         val hasSentence = sentence.find()
         val completed = hasSentence && (sentence.group(1) != null || sentence.group(3) != null)
         val standalone = if (source == WECHAT && (title == "微信支付" || receipt || hasPaymentSender)) {
-            val matcher = WECHAT_AMOUNT_ONLY.matcher(WECHAT_SENDER.matcher(body).replaceFirst("").trim())
+            val matcher = WECHAT_SHORT_PAYMENT.matcher(paymentBody)
             if (matcher.matches()) matcher.group(1) else null
         } else null
         if (standalone == null && !completed && !OUTGOING.matcher(message).find()) return Result(Status.UNCONFIRMED)
@@ -145,7 +156,7 @@ internal object PaymentParser {
     }
 
     private fun weChatTitle(title: String): Boolean = WECHAT_TITLE.matcher(title).find() ||
-        WECHAT_SENDER.matcher(title).find() || PAYMENT_TITLE.matcher(title).find()
+        WECHAT_SENDER.matcher(title).find() || PAYMENT_TITLE.matcher(title).find() || WECHAT_DEBIT_TITLE.matcher(title).find()
 
     private fun first(pattern: Pattern, value: String): String? {
         val matcher = pattern.matcher(value)
