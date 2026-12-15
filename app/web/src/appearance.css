@@ -114,10 +114,11 @@
 .surface-sample--transparent > span { background: rgba(var(--surface-rgb), .12); }
 .surface-sample--outline > span { border-color: var(--accent); }
 
-.appearance-images { margin-top: 23px; }
-.appearance-images > h2, .appearance-images > p { margin-left: 3px; }
-.appearance-images > p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.appearance-images { margin-top: 33px; }
+.appearance-images > h2 { margin: 0 16px; }
+.appearance-images > p { margin: 6px 16px 5px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .appearance-image-card { margin-top: 9px; }
+.appearance-images > .appearance-image-card:first-of-type { margin-top: 0; }
 .appearance-image-card__head, .appearance-image-card__foot {
   display: flex;
   justify-content: space-between;
