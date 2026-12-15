@@ -62,10 +62,9 @@ internal object RemoteDatabase {
 
         fun connectionAddress(): String {
             val address = authority + "/" + encodeDatabase(database)
-            if (tls) return address
             return address + when (type) {
-                Type.POSTGRESQL -> "?sslmode=disable"
-                Type.MYSQL -> "?sslMode=DISABLED"
+                Type.POSTGRESQL -> if (tls) "?sslmode=verify-full" else ""
+                Type.MYSQL -> if (tls) "" else "?sslMode=DISABLED"
             }
         }
 
@@ -91,7 +90,8 @@ internal object RemoteDatabase {
                 val database = uri.path.orEmpty().removePrefix("/").ifEmpty { DEFAULT_DATABASE }
                 val port = if (uri.port == -1) type.defaultPort else uri.port
                 val tls = when (uri.rawQuery.orEmpty().lowercase(Locale.ROOT)) {
-                    "", "sslmode=verify-full", "sslmode=verify_identity" -> true
+                    "" -> type == Type.MYSQL
+                    "sslmode=verify-full", "sslmode=verify_identity" -> true
                     "sslmode=disable", "sslmode=disabled", "usessl=false" -> false
                     else -> throw IllegalArgumentException("连接地址含有不支持的参数，请填写主机、端口和库名")
                 }
