@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const [phase, outputDir, sdkPath, platform, toolsVersion, minSdk, ...configuration] = process.argv.slice(2)
@@ -112,10 +112,8 @@ function packageApk() {
   const signer = requireFile(join(sdkTools, 'lib', 'apksigner.jar'))
   const zipalign = requireFile(join(sdkTools, executable('zipalign')))
   const dex = join(android, 'dex')
-  const runtime = join(android, 'runtime')
-  const jars = readdirSync(runtime)
-    .filter(file => file.endsWith('.jar') && file !== 'checker-qual-3.49.5.jar')
-    .map(file => join(runtime, file))
+  const runtimeClasspath = readFileSync(join(android, 'runtime-classpath.txt'), 'utf8').trim()
+  const jars = runtimeClasspath.split(delimiter)
   const unsigned = join(android, 'linked-resources.zip')
   const linked = join(android, 'with-dex.zip')
   const aligned = join(android, 'aligned.zip')

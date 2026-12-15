@@ -45,7 +45,7 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <version>42.7.8</version>
+            <version>42.7.15</version>
             <scope>runtime</scope>
         </dependency>
         <dependency>
@@ -157,13 +157,13 @@
                 <version>3.8.1</version>
                 <executions>
                     <execution>
-                        <id>copy-apk-runtime</id>
+                        <id>resolve-apk-runtime</id>
                         <phase>prepare-package</phase>
-                        <goals><goal>copy-dependencies</goal></goals>
+                        <goals><goal>build-classpath</goal></goals>
                         <configuration>
                             <includeScope>runtime</includeScope>
                             <excludeArtifactIds>checker-qual</excludeArtifactIds>
-                            <outputDirectory>${project.build.directory}/android/runtime</outputDirectory>
+                            <outputFile>${project.build.directory}/android/runtime-classpath.txt</outputFile>
                         </configuration>
                     </execution>
                 </executions>
