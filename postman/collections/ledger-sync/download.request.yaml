@@ -1,0 +1,20 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 500
+body:
+  type: json
+  content: '{"after":{{first_cursor}},"expenses":[]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('An empty upload downloads the next page', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      pm.test('The last page has only the new expense', () => {
+        pm.expect(page.expenses).to.eql([JSON.parse(pm.collectionVariables.get('last_expense'))]);
+        pm.expect(page.nextCursor).to.be.greaterThan(Number(pm.collectionVariables.get('first_cursor')));
+        pm.expect(page.hasMore).to.eql(false);
+      });
+      pm.collectionVariables.set('last_cursor', page.nextCursor);

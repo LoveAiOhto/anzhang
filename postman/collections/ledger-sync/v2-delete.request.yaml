@@ -1,0 +1,27 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 1100
+body:
+  type: json
+  content: '{"after":{{edited_cursor}},"changes":[{{delete_change}}]}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const edit = JSON.parse(pm.collectionVariables.get('edit_change'));
+      pm.collectionVariables.set('delete_change', JSON.stringify({
+        changeId: pm.variables.replaceIn('{{$guid}}'), id: edit.id, operation: 'DELETE', expense: null
+      }));
+  - type: afterResponse
+    code: |-
+      pm.test('Deleting the expense succeeds', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      const change = JSON.parse(pm.collectionVariables.get('delete_change'));
+      pm.test('The edit is replaced by a deletion with a new sequence', () => {
+        pm.expect(page.nextCursor).to.be.greaterThan(Number(pm.collectionVariables.get('edited_cursor')));
+        pm.expect(page.records).to.eql([{id: change.id, sequence: page.nextCursor, expense: null}]);
+        pm.expect(page.acknowledged).to.eql(page.records);
+      });
+      pm.collectionVariables.set('deleted_cursor', page.nextCursor);

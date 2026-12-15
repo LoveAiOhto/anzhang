@@ -1,0 +1,200 @@
+openapi: 3.0.3
+info:
+  title: 安账同步 API
+  version: 1.1.0
+paths:
+  /api/v1/sync:
+    post:
+      summary: 上传账单并增量下载同一账本的新记录
+      description: >
+        旧版客户端使用此接口新增和下载未删除的账单。同一 UUID 的新增可以安全重试。
+        编辑、用途及删除同步使用 /api/v2/sync。
+      security:
+        - ledgerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [after, expenses]
+              properties:
+                after:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                expenses:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/Expense'
+      responses:
+        '200':
+          description: 上传已经入库，并返回接下来最多 100 条账单。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nextCursor, hasMore, expenses]
+                properties:
+                  nextCursor:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                  hasMore:
+                    type: boolean
+                  expenses:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: '#/components/schemas/Expense'
+        '400':
+          description: 请求字段无效。
+        '401':
+          description: 缺少令牌或令牌无效。
+  /api/v2/sync:
+    post:
+      summary: 同步新增、编辑和删除
+      description: >
+        changes 按提交顺序处理。每次本地变更使用唯一的 changeId，重试须复用它。
+        CREATE 只写入首次出现的账单，EDIT 按最新提交内容写入（兼容新增后立即离线编辑），
+        DELETE 删除账单内容。
+        删除后的 UUID 保留用于同步去重，之后的 CREATE 和 EDIT 无法恢复该 UUID。
+        acknowledged 按请求顺序对应各项变更在该批次完成时的服务端账单状态。
+        records 按服务端序号返回 after 之后的账单状态。删除通过 expense 为 null 表示。
+        首次同步从 0 开始，仅在本地事务成功后推进 nextCursor。
+      security:
+        - ledgerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [after, changes]
+              properties:
+                after:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                changes:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/Change'
+      responses:
+        '200':
+          description: 当前批次已提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nextCursor, hasMore, records, acknowledged]
+                properties:
+                  nextCursor:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                  hasMore:
+                    type: boolean
+                  records:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: '#/components/schemas/Record'
+                  acknowledged:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: '#/components/schemas/Record'
+        '400':
+          description: 请求字段无效。
+        '401':
+          description: 缺少令牌或令牌无效。
+components:
+  securitySchemes:
+    ledgerToken:
+      type: http
+      scheme: bearer
+  schemas:
+    Expense:
+      type: object
+      required: [id, amountCents, merchant, source, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9999999999
+        merchant:
+          type: string
+          minLength: 1
+          maxLength: 120
+        source:
+          type: string
+          enum: [WECHAT, ALIPAY, MANUAL]
+        occurredAt:
+          description: UTC Unix 时间戳，单位为毫秒。
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 253402300799999
+    ExpenseDetails:
+      type: object
+      nullable: true
+      required: [amountCents, merchant, note, source, occurredAt]
+      properties:
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9999999999
+        merchant:
+          type: string
+          maxLength: 120
+          description: 缺少商户时为空字符串。
+        note:
+          type: string
+          maxLength: 120
+          description: 用途，可为空字符串。
+        source:
+          type: string
+          enum: [WECHAT, ALIPAY, MANUAL]
+        occurredAt:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 253402300799999
+    Change:
+      type: object
+      required: [changeId, id, operation, expense]
+      description: CREATE 和 EDIT 提供账单内容，DELETE 的 expense 为 null。
+      properties:
+        changeId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+          enum: [CREATE, EDIT, DELETE]
+        expense:
+          $ref: '#/components/schemas/ExpenseDetails'
+    Record:
+      type: object
+      required: [id, sequence, expense]
+      description: 已删除时 expense 为 null。
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        expense:
+          $ref: '#/components/schemas/ExpenseDetails'

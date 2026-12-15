@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.Anzuo.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#22614D</item>
+        <item name="android:windowBackground">#F5F6F0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F5F6F0</item>
+        <item name="android:navigationBarColor">#133E33</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.Anzuo" parent="Theme.Anzuo.Base" />
+</resources>

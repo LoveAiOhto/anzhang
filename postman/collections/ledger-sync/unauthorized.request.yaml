@@ -1,0 +1,15 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 100
+auth:
+  type: noauth
+body:
+  type: json
+  content: '{"after":0,"expenses":[]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Requests without a token are denied', () => pm.response.to.have.status(401));

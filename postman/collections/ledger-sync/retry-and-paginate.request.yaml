@@ -1,0 +1,32 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 400
+body:
+  type: json
+  content: '{"after":0,"expenses":{{batch}}}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const first = JSON.parse(pm.collectionVariables.get('first_expense'));
+      const next = {
+        id: pm.variables.replaceIn('{{$guid}}'),
+        amountCents: 888,
+        merchant: '分页测试',
+        source: 'WECHAT',
+        occurredAt: 1764583200000
+      };
+      pm.collectionVariables.set('last_expense', JSON.stringify(next));
+      pm.variables.set('batch', JSON.stringify([{...first, amountCents: 1}, next]));
+  - type: afterResponse
+    code: |-
+      pm.test('Retry and new expense can be uploaded together', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      pm.test('The retry preserves the original expense and page boundary', () => {
+        pm.expect(page.expenses[0]).to.eql(JSON.parse(pm.collectionVariables.get('first_expense')));
+        pm.expect(page.expenses).to.have.lengthOf(100);
+        pm.expect(page.nextCursor).to.eql(Number(pm.collectionVariables.get('first_cursor')));
+        pm.expect(page.hasMore).to.eql(true);
+      });

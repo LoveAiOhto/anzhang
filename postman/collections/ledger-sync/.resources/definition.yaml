@@ -1,0 +1,9 @@
+$kind: collection
+name: 安账同步接口
+description: 在空的测试账本上运行。覆盖旧版上传和新版编辑、删除。测试会写入合成账单。
+variables:
+  base_url: 'http://127.0.0.1:8080'
+auth:
+  type: bearer
+  credentials:
+    token: '{{ledger_token}}'

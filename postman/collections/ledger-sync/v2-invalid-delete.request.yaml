@@ -1,0 +1,19 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 1000
+body:
+  type: json
+  content: '{"after":{{edited_cursor}},"changes":[{{invalid_change}}]}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const edit = JSON.parse(pm.collectionVariables.get('edit_change'));
+      pm.variables.set('invalid_change', JSON.stringify({
+        ...edit, changeId: pm.variables.replaceIn('{{$guid}}'), operation: 'DELETE'
+      }));
+  - type: afterResponse
+    code: |-
+      pm.test('Delete rejects a request that also supplies expense content', () => pm.response.to.have.status(400));

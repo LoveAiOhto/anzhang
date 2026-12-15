@@ -1,0 +1,31 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 700
+body:
+  type: json
+  content: '{"after":{{last_cursor}},"changes":[{{create_change}}]}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const change = {
+        changeId: pm.variables.replaceIn('{{$guid}}'),
+        id: pm.variables.replaceIn('{{$guid}}'),
+        operation: 'CREATE',
+        expense: {amountCents: 1680, merchant: '', note: '', source: 'WECHAT', occurredAt: 1764583200000}
+      };
+      pm.collectionVariables.set('create_change', JSON.stringify(change));
+  - type: afterResponse
+    code: |-
+      pm.test('A receipt with only an amount is accepted', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      const change = JSON.parse(pm.collectionVariables.get('create_change'));
+      pm.test('The created receipt has blank merchant and note', () => {
+        pm.expect(page.records).to.have.lengthOf(1);
+        pm.expect(page.acknowledged).to.eql(page.records);
+        pm.expect(page.records[0].id).to.eql(change.id);
+        pm.expect(page.records[0].expense).to.eql(change.expense);
+      });
+      pm.collectionVariables.set('created_cursor', page.nextCursor);

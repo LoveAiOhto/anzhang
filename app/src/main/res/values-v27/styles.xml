@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Anzuo" parent="Theme.Anzuo.Base">
+        <item name="android:navigationBarColor">#F5F6F0</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,20 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 200
+body:
+  type: json
+  content: |-
+    {
+      "after": 0,
+      "expenses": [
+        {"id":"0e30a6c7-369a-41c5-8725-a2bc04321251","amountCents":500,"merchant":"合成测试商户","source":"MANUAL","occurredAt":1764583200000},
+        {"id":"0e30a6c7-369a-41c5-8725-a2bc04321252","amountCents":0,"merchant":"合成测试商户","source":"MANUAL","occurredAt":1764583200000}
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Zero amount rejects the batch', () => pm.response.to.have.status(400));

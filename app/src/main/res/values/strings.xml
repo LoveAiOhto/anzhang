@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">安账</string>
+    <string name="payment_listener">安账 · 支付通知监听</string>
+    <string name="budget_channel">每日消费限额</string>
+    <string name="expense_count">%1$d 笔支出</string>
+    <string name="budget_used">%1$s / %2$s</string>
+    <string name="budget_reached">%1$s / %2$s · 已达限额</string>
+</resources>

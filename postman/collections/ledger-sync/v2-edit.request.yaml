@@ -1,0 +1,33 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 800
+body:
+  type: json
+  content: '{"after":{{created_cursor}},"changes":[{{edit_change}}]}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const created = JSON.parse(pm.collectionVariables.get('create_change'));
+      const change = {
+        ...created,
+        changeId: pm.variables.replaceIn('{{$guid}}'),
+        operation: 'EDIT',
+        expense: {...created.expense, amountCents: 1800, note: '午饭', occurredAt: 1764496800000}
+      };
+      pm.collectionVariables.set('edit_change', JSON.stringify(change));
+  - type: afterResponse
+    code: |-
+      pm.test('Changing amount, note, and date succeeds', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      const change = JSON.parse(pm.collectionVariables.get('edit_change'));
+      pm.test('The original ID has the edited values and a new sequence', () => {
+        pm.expect(page.records).to.have.lengthOf(1);
+        pm.expect(page.acknowledged).to.eql(page.records);
+        pm.expect(page.records[0].id).to.eql(change.id);
+        pm.expect(page.records[0].expense).to.eql(change.expense);
+        pm.expect(page.nextCursor).to.be.greaterThan(Number(pm.collectionVariables.get('created_cursor')));
+      });
+      pm.collectionVariables.set('edited_cursor', page.nextCursor);

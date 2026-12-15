@@ -1,0 +1,20 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 600
+body:
+  type: json
+  content: '{"after":{{last_cursor}},"expenses":[]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('An up-to-date client keeps its cursor', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json()).to.eql({
+          nextCursor: Number(pm.collectionVariables.get('last_cursor')),
+          hasMore: false,
+          expenses: []
+        });
+      });

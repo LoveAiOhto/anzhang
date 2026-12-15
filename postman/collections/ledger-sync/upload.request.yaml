@@ -1,0 +1,32 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 300
+body:
+  type: json
+  content: '{"after":0,"expenses":{{batch}}}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const expenses = Array.from({length: 100}, (_, index) => ({
+        id: pm.variables.replaceIn('{{$guid}}'),
+        amountCents: 1000 + index,
+        merchant: '合成测试商户 ' + index,
+        source: 'MANUAL',
+        occurredAt: 1764583200000
+      }));
+      pm.variables.set('batch', JSON.stringify(expenses));
+      pm.collectionVariables.set('expected_ids', JSON.stringify(expenses.map(expense => expense.id)));
+  - type: afterResponse
+    code: |-
+      pm.test('A full upload is accepted', () => pm.response.to.have.status(200));
+      const page = pm.response.json();
+      pm.test('Exactly the 100 uploaded expenses are returned', () => {
+        pm.expect(page.expenses.map(expense => expense.id)).to.eql(JSON.parse(pm.collectionVariables.get('expected_ids')));
+        pm.expect(page.expenses[0].amountCents).to.eql(1000);
+        pm.expect(page.hasMore).to.eql(false);
+      });
+      pm.collectionVariables.set('first_cursor', page.nextCursor);
+      pm.collectionVariables.set('first_expense', JSON.stringify(page.expenses[0]));

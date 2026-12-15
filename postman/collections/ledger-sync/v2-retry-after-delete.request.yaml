@@ -1,0 +1,26 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 1300
+body:
+  type: json
+  content: '{"after":{{deleted_cursor}},"changes":[{{create_change}},{{edit_change}},{{delete_change}},{{delayed_edit}}]}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const edit = JSON.parse(pm.collectionVariables.get('edit_change'));
+      pm.variables.set('delayed_edit', JSON.stringify({...edit, changeId: pm.variables.replaceIn('{{$guid}}')}));
+  - type: afterResponse
+    code: |-
+      pm.test('Retries and a delayed edit cannot restore a deletion', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        const change = JSON.parse(pm.collectionVariables.get('delete_change'));
+        const cursor = Number(pm.collectionVariables.get('deleted_cursor'));
+        const tombstone = {id: change.id, sequence: cursor, expense: null};
+        pm.expect(page.nextCursor).to.eql(cursor);
+        pm.expect(page.records).to.eql([]);
+        pm.expect(page.acknowledged).to.eql([tombstone, tombstone, tombstone, tombstone]);
+      });

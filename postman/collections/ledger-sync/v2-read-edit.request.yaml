@@ -1,0 +1,23 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 900
+body:
+  type: json
+  content: '{"after":{{created_cursor}},"changes":[]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('A second client downloads the changed values', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        const change = JSON.parse(pm.collectionVariables.get('edit_change'));
+        pm.expect(page.records).to.eql([{
+          id: change.id,
+          sequence: Number(pm.collectionVariables.get('edited_cursor')),
+          expense: change.expense
+        }]);
+        pm.expect(page.acknowledged).to.eql([]);
+      });

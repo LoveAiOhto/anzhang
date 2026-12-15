@@ -1,0 +1,22 @@
+$kind: http-request
+url: '{{base_url}}/api/v2/sync'
+method: POST
+headers:
+  Content-Type: application/json
+order: 1200
+body:
+  type: json
+  content: '{"after":{{edited_cursor}},"changes":[]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Another client receives the deletion and no expense content', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        const change = JSON.parse(pm.collectionVariables.get('delete_change'));
+        pm.expect(page.records).to.eql([{
+          id: change.id,
+          sequence: Number(pm.collectionVariables.get('deleted_cursor')),
+          expense: null
+        }]);
+      });
