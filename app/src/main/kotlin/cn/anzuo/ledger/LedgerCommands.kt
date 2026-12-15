@@ -11,7 +11,6 @@ import android.database.sqlite.SQLiteException
 import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
-import android.view.WindowManager
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -95,10 +94,6 @@ internal class LedgerCommands(private val activity: MainActivity, private val ap
         when (action) {
             "access" -> activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             "budgetPermission" -> openBudgetPermission()
-            "protectSettings" -> {
-                val flag = WindowManager.LayoutParams.FLAG_SECURE
-                if (input.optBoolean("enabled")) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
-            }
             "exit" -> activity.finish()
         }
         return JSONObject()
@@ -316,7 +311,7 @@ internal class LedgerCommands(private val activity: MainActivity, private val ap
         private val EARLIEST = LocalDate.of(1970, 1, 2)
         private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
         private val CAPTURE_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm")
-        private val UI_ACTIONS = setOf("access", "budgetPermission", "protectSettings", "exit")
+        private val UI_ACTIONS = setOf("access", "budgetPermission", "exit")
         private val DATABASE_ACTIONS = setOf("saveRemoteDatabase", "disconnectRemoteDatabase")
     }
 }

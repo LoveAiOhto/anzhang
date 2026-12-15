@@ -33,7 +33,6 @@ const mountedPages = reactive(new Set(['bill']))
 const motion = ref(null)
 const footerPage = computed(() => footerPages.has(page.value) ? page.value : motion.value?.from)
 const footerMoves = computed(() => motion.value && !(footerPages.has(motion.value.from) && footerPages.has(motion.value.to)))
-let navigationPending = false
 let motionTimer
 let call
 
@@ -120,42 +119,28 @@ function screenClasses(name) {
 function endMotion() {
   if (!motion.value) return
   clearTimeout(motionTimer)
-  const { from, to } = motion.value
   motion.value = null
-  if (!props.browser && settingsPages.has(from) && !settingsPages.has(to)) {
-    request('protectSettings', { enabled: false }).catch(problem => { actionError.value = problem.message })
-  }
 }
 
 function onScreenAnimationEnd(event, name) {
   if (event.target === event.currentTarget && motion.value?.to === name) endMotion()
 }
 
-async function navigate(to, direction = 'forward') {
+function navigate(to, direction = 'forward') {
   const from = page.value
-  if (from === to || navigationPending || motion.value) return
-  navigationPending = true
+  if (from === to || motion.value) return
   document.activeElement?.blur()
   actionError.value = ''
-  try {
-    if (!props.browser && settingsPages.has(to) && !settingsPages.has(from)) {
-      await request('protectSettings', { enabled: true })
-    }
-    mountedPages.add(to)
-    motion.value = { from, to, direction }
-    page.value = to
-    motionTimer = setTimeout(endMotion, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 360)
-    if (to === 'trends') refreshTrend()
-    if (settingsPages.has(to)) refreshSettings()
-  } catch (problem) {
-    actionError.value = problem.message
-  } finally {
-    navigationPending = false
-  }
+  mountedPages.add(to)
+  motion.value = { from, to, direction }
+  page.value = to
+  motionTimer = setTimeout(endMotion, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 360)
+  if (to === 'trends') refreshTrend()
+  if (settingsPages.has(to)) refreshSettings()
 }
 
 function goBack(exitOnHome = false) {
-  if (motion.value || navigationPending) return
+  if (motion.value) return
   if (calendarOpen.value) {
     calendarOpen.value = false
     return
@@ -318,11 +303,11 @@ function confirmCalendar(day) {
   }
 }
 
-async function openTrendDay(value) {
+function openTrendDay(value) {
   if (!bill.value || motion.value) return
   period.value = 'DAY'
   selectDate(value)
-  await navigate('bill', 'back')
+  navigate('bill', 'back')
 }
 
 function showMore() {
