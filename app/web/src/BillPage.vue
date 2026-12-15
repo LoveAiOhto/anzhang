@@ -31,7 +31,10 @@ const periodLabel = computed(() => {
   const [year, month] = bill.start.split('-')
   if (props.period === 'YEAR') return year + '年'
   if (props.period === 'MONTH') return year + '年' + Number(month) + '月'
-  if (props.period === 'WEEK') return dateLabel(bill.start) + ' — ' + dateLabel(bill.end)
+  if (props.period === 'WEEK') {
+    const end = bill.end.startsWith(year + '-') ? bill.end.slice(5) : bill.end
+    return (bill.start + '–' + end).replace(/-/g, '/')
+  }
   return dateLabel(bill.start)
 })
 
@@ -71,6 +74,7 @@ function finishNote(event) {
       />
       <Button
         class="date-trigger"
+        :class="{ 'date-trigger--week': period === 'WEEK' }"
         icon="calendar-o"
         aria-haspopup="dialog"
         :aria-expanded="calendarOpen"

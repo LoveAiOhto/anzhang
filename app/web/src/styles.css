@@ -155,6 +155,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .date-trigger { min-width: 0; padding: 6px 8px; font-size: 14px; font-weight: 700; line-height: 1.35; }
 .date-trigger .van-button__text { min-width: 0; }
 .date-trigger .van-button__icon { color: var(--accent); font-size: 17px; }
+.date-trigger--week { font-size: 13px; }
+.date-trigger--week .van-button__text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ledger-calendar {
   right: 0;
   left: 0;
