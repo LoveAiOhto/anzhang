@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { Button, Dialog, Tag } from 'vant'
+import { Button, Dialog, Icon, Popover, Tag } from 'vant'
 
 const props = defineProps({
   active: Boolean,
@@ -12,8 +12,20 @@ const props = defineProps({
 const emit = defineEmits(['settings'])
 
 const databaseTypes = [
-  { value: 'POSTGRESQL', label: 'PostgreSQL', example: 'db.example.com:5432/anzuo' },
-  { value: 'MYSQL', label: 'MySQL', example: 'db.example.com:3306/anzuo' },
+  {
+    value: 'POSTGRESQL',
+    label: 'PostgreSQL',
+    example: 'db.example.com:5432/anzuo',
+    tlsHint: '默认明文连接。启用 TLS 校验时追加',
+    tlsOption: '?sslmode=verify-full',
+  },
+  {
+    value: 'MYSQL',
+    label: 'MySQL',
+    example: 'db.example.com:3306/anzuo',
+    tlsHint: '默认校验 TLS 证书。关闭 TLS 时追加',
+    tlsOption: '?sslMode=DISABLED',
+  },
 ]
 const confirmations = {
   connect: {
@@ -49,9 +61,18 @@ const databaseError = ref('')
 const showLocalOnly = ref(false)
 const confirmation = ref('')
 const dialogOpen = ref(false)
+const connectionHelpOpen = ref(false)
+const copyMessage = ref('')
 const dialog = computed(() => confirmations[confirmation.value])
 const form = reactive({ type: 'POSTGRESQL', connection: '', username: '', password: '' })
 const selectedType = computed(() => databaseTypes.find(({ value }) => value === form.type))
+const connectionFormatHint = '支持数据库 URI 和 JDBC URL。省略库名时使用 anzuo。'
+const connectionHelpText = computed(() => [
+  selectedType.value.label + ' 连接示例',
+  selectedType.value.example,
+  connectionFormatHint,
+  selectedType.value.tlsHint + ' ' + selectedType.value.tlsOption,
+].join('\n'))
 const hasInput = computed(() => Boolean(form.connection || form.username || form.password))
 const savedPassword = computed(() => database.value?.enabled && database.value.type === form.type
   && database.value.connection === form.connection && database.value.username === form.username)
@@ -77,9 +98,10 @@ function loadDatabase(value) {
 }
 
 function dismissOverlay() {
-  if (!dialogOpen.value) return false
+  const wasOpen = dialogOpen.value || connectionHelpOpen.value
   dialogOpen.value = false
-  return true
+  connectionHelpOpen.value = false
+  return wasOpen
 }
 
 function clearCredentials() {
@@ -88,6 +110,8 @@ function clearCredentials() {
 }
 
 defineExpose({ clearCredentials, dismissOverlay })
+
+watch(connectionHelpOpen, () => { copyMessage.value = '' })
 
 watch(database, (value, previous) => {
   if (value && !previous && !busy.value) loadDatabase(value)
@@ -105,8 +129,24 @@ watch(() => props.active, active => {
 
 function ask(mode) {
   document.activeElement?.blur()
+  connectionHelpOpen.value = false
   confirmation.value = mode
   dialogOpen.value = true
+}
+
+async function copyConnectionHelp() {
+  const text = connectionHelpText.value
+  let message = '已复制'
+  try {
+    if (props.browser) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      await props.request('copyText', { text })
+    }
+  } catch {
+    message = '复制失败，可长按文字复制'
+  }
+  if (connectionHelpOpen.value && text === connectionHelpText.value) copyMessage.value = message
 }
 
 function askDisconnect() {
@@ -184,20 +224,54 @@ function confirmAction() {
           @click="form.type = type.value"
         >{{ type.label }}</Button>
       </fieldset>
-      <label>
-        连接
+      <div>
+        <div class="connection-label">
+          <label for="database-connection">连接</label>
+          <Popover
+            v-model:show="connectionHelpOpen"
+            class="connection-popover"
+            placement="bottom-start"
+            teleport=".app-shell"
+            overlay
+            :overlay-style="{ backgroundColor: 'transparent' }"
+            :close-on-click-outside="false"
+            :close-on-popstate="false"
+            aria-label="数据库连接说明"
+            @keydown.esc.stop.prevent="dismissOverlay"
+          >
+            <template #reference>
+              <button
+                class="connection-help-toggle"
+                type="button"
+                aria-label="查看数据库连接说明"
+                aria-haspopup="dialog"
+                :aria-expanded="connectionHelpOpen"
+                :aria-controls="connectionHelpOpen ? 'database-connection-help' : undefined"
+                @keydown.esc.stop.prevent="dismissOverlay"
+              ><Icon name="question-o" aria-hidden="true" /></button>
+            </template>
+            <div id="database-connection-help" class="connection-help">
+              <strong>{{ selectedType.label }} 连接示例</strong>
+              <code class="connection-example">{{ selectedType.example }}</code>
+              <p>{{ connectionFormatHint }}</p>
+              <p>{{ selectedType.tlsHint }} <code>{{ selectedType.tlsOption }}</code></p>
+              <Button class="connection-copy" native-type="button" size="small" icon="description" plain block @click="copyConnectionHelp">
+                <span aria-live="polite">{{ copyMessage || '复制说明' }}</span>
+              </Button>
+            </div>
+          </Popover>
+        </div>
         <input
+          id="database-connection"
           v-model.trim="form.connection"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          aria-describedby="database-connection-format"
           maxlength="1024"
           :placeholder="selectedType.example"
           :disabled="Boolean(busy)"
         >
-      </label>
-      <small id="database-connection-format" class="connection-hint">可填主机:端口/库名、数据库 URI 或 JDBC URL。省略库名时使用 anzuo。</small>
+      </div>
       <label>
         用户名
         <input
@@ -287,9 +361,44 @@ function confirmAction() {
   border-radius: 11px;
   font-size: 13px;
 }
-.connection-hint {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
+.connection-label {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
 }
+.connection-help-toggle {
+  display: grid;
+  width: 32px;
+  height: 28px;
+  place-items: center;
+  margin-left: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 17px;
+}
+.connection-popover { --van-popover-light-background: var(--surface); }
+.connection-help {
+  width: 258px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.connection-example {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent);
+}
+.connection-help p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.connection-copy { margin-top: 10px; }
 </style>

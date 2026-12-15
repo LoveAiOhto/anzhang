@@ -3,6 +3,8 @@ package cn.anzuo.ledger
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -94,6 +96,12 @@ internal class LedgerCommands(private val activity: MainActivity, private val ap
         when (action) {
             "access" -> activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             "budgetPermission" -> openBudgetPermission()
+            "copyText" -> {
+                val clipboard = requireNotNull(activity.getSystemService(ClipboardManager::class.java)) {
+                    "无法访问系统剪贴板"
+                }
+                clipboard.setPrimaryClip(ClipData.newPlainText("数据库连接说明", input.getString("text")))
+            }
             "exit" -> activity.finish()
         }
         return JSONObject()
@@ -311,7 +319,7 @@ internal class LedgerCommands(private val activity: MainActivity, private val ap
         private val EARLIEST = LocalDate.of(1970, 1, 2)
         private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
         private val CAPTURE_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm")
-        private val UI_ACTIONS = setOf("access", "budgetPermission", "exit")
+        private val UI_ACTIONS = setOf("access", "budgetPermission", "copyText", "exit")
         private val DATABASE_ACTIONS = setOf("saveRemoteDatabase", "disconnectRemoteDatabase")
     }
 }
